@@ -8,6 +8,11 @@ namespace SJHotkeys.Dialogs;
 
 public partial class HotkeyDialog : Window
 {
+    private void Window_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ButtonState == MouseButtonState.Pressed) DragMove();
+    }
+
     private readonly Guid? _editingId;
     public string ProgramPath => ProgramPathBox.Text.Trim();
     public uint VirtualKey { get; private set; }
@@ -35,7 +40,7 @@ public partial class HotkeyDialog : Window
 
     private void Browse_Click(object sender, RoutedEventArgs e)
     {
-        var picker = new Microsoft.Win32.OpenFileDialog { Title = "Choose a program", Filter = "Applications (*.exe)|*.exe|All files (*.*)|*.*", CheckFileExists = true };
+        var picker = new Microsoft.Win32.OpenFileDialog { Title = "Choose a program or shortcut", Filter = "Programs and shortcuts (*.exe;*.lnk)|*.exe;*.lnk|Applications (*.exe)|*.exe|Shortcuts (*.lnk)|*.lnk|All files (*.*)|*.*", CheckFileExists = true };
         if (picker.ShowDialog(this) == true) ProgramPathBox.Text = picker.FileName;
     }
     private void ShortcutBox_GotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e) => ShortcutBox.Text = "Press a shortcut…";
@@ -67,7 +72,9 @@ public partial class HotkeyDialog : Window
     }
     private void Save_Click(object sender, RoutedEventArgs e)
     {
-        if (string.IsNullOrWhiteSpace(ProgramPath) || !File.Exists(ProgramPath)) { Error("Choose a valid program file first."); return; }
+        var extension = Path.GetExtension(ProgramPath);
+        var supported = extension.Equals(".exe", StringComparison.OrdinalIgnoreCase) || extension.Equals(".lnk", StringComparison.OrdinalIgnoreCase);
+        if (string.IsNullOrWhiteSpace(ProgramPath) || !File.Exists(ProgramPath) || !supported) { Error("Choose a valid .exe program or .lnk shortcut first."); return; }
         if (VirtualKey == 0 || Modifiers == 0) { Error("Set a valid shortcut first."); return; }
         DialogResult = true;
     }

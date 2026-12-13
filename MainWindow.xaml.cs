@@ -4,6 +4,8 @@ using System.IO;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Forms;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using SJHotkeys.Dialogs;
 using SJHotkeys.Models;
 using SJHotkeys.Services;
@@ -20,19 +22,28 @@ public partial class MainWindow : Window
     private readonly HotkeyService _hotkeys;
     private readonly NotifyIcon? _tray;
     private readonly UpdateService _updates = new();
+    private readonly ManagedProfileSyncService _managedSync = new();
+    private readonly DispatcherTimer _managedSyncTimer = new();
+    private readonly LicenseService _licenseService = new();
     private readonly CancellationTokenSource _lifetime = new();
     private (Version Version, string Tag, string AssetUrl, string AssetName)? _availableUpdate;
+    private string? _managedProfileFingerprint;
+    private bool _managedSyncBusy;
+    private AdConfig _adConfig = AdService.Default;
+    // Configurable support link (Buy Me a Coffee / donation page).
+    private const string SupportUrl = "https://buymeacoffee.com/deinname";
     private bool _exiting;
     private bool _resourcesDisposed;
     public bool IsClosing { get; private set; }
     private bool _trayVisible;
     public bool LaunchMinimized { get; }
+    private bool IsManagedMode => _settings.ManagedSyncEnabled && !string.IsNullOrWhiteSpace(_settings.ManagedProfileSource);
 
     public MainWindow()
     {
         InitializeComponent();
         var args = Environment.GetCommandLineArgs();
-        _settings = _store.Load(out var isFirstRun);
+        _settings = _store.Load(out var isFirstRun, out var settingsLoadWarning);
         if (isFirstRun || _settings.StartWithWindows)
         {
             try
@@ -55,9 +66,20 @@ public partial class MainWindow : Window
         HotkeyList.ItemsSource = _settings.Hotkeys;
         RefreshState();
         RegisterSavedHotkeys();
+        ConfigureManagedSyncTimer();
+        ApplyAdState();
         StateChanged += MainWindow_StateChanged;
         Closing += MainWindow_Closing;
-        Loaded += (_, _) => _ = CheckForUpdatesInBackgroundAsync();
+        Loaded += (_, _) =>
+        {
+            if (!string.IsNullOrWhiteSpace(settingsLoadWarning))
+                MessageBox.Show(this, settingsLoadWarning, "Settings could not be loaded", MessageBoxButton.OK, MessageBoxImage.Warning);
+            AdService.SendStartupPing(_settings.IsAdFree);
+            _ = VerifyLicenseInBackgroundAsync();
+            _ = CheckForUpdatesInBackgroundAsync();
+            _ = TriggerManagedSyncAsync(userInitiated: false);
+            _ = LoadAdAsync();
+        };
     }
 
     private NotifyIcon? CreateTrayIcon()
@@ -129,6 +151,11 @@ public partial class MainWindow : Window
     private void EditHotkey_Click(object sender, RoutedEventArgs e) => EditHotkey((sender as System.Windows.Controls.Button)?.Tag as HotkeyEntry);
     private bool EditHotkey(HotkeyEntry? old, string? initialProgramPath = null)
     {
+        if (IsManagedMode)
+        {
+            MessageBox.Show(this, "Hotkeys are managed by a central profile. You can change the source or disable managed sync in Settings.", "Managed hotkeys", MessageBoxButton.OK, MessageBoxImage.Information);
+            return false;
+        }
         var dialog = new HotkeyDialog(old, initialProgramPath) { Owner = this };
         if (dialog.ShowDialog() != true) return false;
         if (_settings.Hotkeys.Any(x => x.Id != old?.Id && x.Modifiers == dialog.Modifiers && x.VirtualKey == dialog.VirtualKey))
@@ -140,13 +167,32 @@ public partial class MainWindow : Window
         if (old is not null) _hotkeys.Unregister(old);
         if (!_hotkeys.Register(updated, out var error))
         {
-            if (old is not null) _hotkeys.Register(old, out _);
+            if (old is not null && !_hotkeys.Register(old, out var rollbackError))
+            {
+                StartupLogger.Write($"Could not restore previous shortcut {old.ShortcutText} after a failed edit", new InvalidOperationException(rollbackError ?? "Unknown registration error."));
+                MessageBox.Show(this, $"The new shortcut could not be registered, and the previous shortcut could not be restored.\n\n{rollbackError}", "Shortcut unavailable", MessageBoxButton.OK, MessageBoxImage.Warning);
+                RefreshState();
+                return false;
+            }
             MessageBox.Show(this, error, "Shortcut unavailable", MessageBoxButton.OK, MessageBoxImage.Warning);
+            RefreshState();
             return false;
         }
+
         if (old is not null) _settings.Hotkeys.Remove(old);
         _settings.Hotkeys.Add(updated);
-        SaveSettings();
+        if (!TrySaveSettings("Could not save hotkey changes"))
+        {
+            _settings.Hotkeys.Remove(updated);
+            if (old is not null) _settings.Hotkeys.Add(old);
+            _hotkeys.Unregister(updated);
+            if (old is not null && !_hotkeys.Register(old, out var rollbackError))
+                StartupLogger.Write($"Could not restore previous shortcut {old.ShortcutText} after a save failure", new InvalidOperationException(rollbackError ?? "Unknown registration error."));
+            HotkeyList.ItemsSource = null;
+            HotkeyList.ItemsSource = _settings.Hotkeys;
+            RefreshState();
+            return false;
+        }
         HotkeyList.ItemsSource = null;
         HotkeyList.ItemsSource = _settings.Hotkeys;
         RefreshState();
@@ -164,6 +210,13 @@ public partial class MainWindow : Window
 
     private void UpdateDropFeedback(System.Windows.DragEventArgs e)
     {
+        if (IsManagedMode)
+        {
+            DropOverlay.Visibility = Visibility.Collapsed;
+            e.Effects = System.Windows.DragDropEffects.None;
+            e.Handled = true;
+            return;
+        }
         var paths = GetSupportedDropPaths(e);
         var canDrop = paths.Length > 0;
         DropOverlay.Visibility = canDrop ? Visibility.Visible : Visibility.Collapsed;
@@ -175,6 +228,11 @@ public partial class MainWindow : Window
     {
         DropOverlay.Visibility = Visibility.Collapsed;
         e.Handled = true;
+        if (IsManagedMode)
+        {
+            MessageBox.Show(this, "Hotkeys are managed by a central profile. You can change the source or disable managed sync in Settings.", "Managed hotkeys", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
         var paths = GetSupportedDropPaths(e);
         if (paths.Length == 0)
         {
@@ -198,12 +256,22 @@ public partial class MainWindow : Window
 
     private void DeleteHotkey_Click(object sender, RoutedEventArgs e)
     {
+        if (IsManagedMode)
+        {
+            MessageBox.Show(this, "Hotkeys are managed by a central profile. You can change the source or disable managed sync in Settings.", "Managed hotkeys", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
         if ((sender as System.Windows.Controls.Button)?.Tag is not HotkeyEntry entry) return;
         var result = MessageBox.Show(this, $"Remove the shortcut for {entry.DisplayName}?", "Delete hotkey", MessageBoxButton.YesNo, MessageBoxImage.Question);
         if (result != MessageBoxResult.Yes) return;
         _hotkeys.Unregister(entry);
         _settings.Hotkeys.Remove(entry);
-        SaveSettings();
+        if (!TrySaveSettings("Could not save hotkey deletion"))
+        {
+            _settings.Hotkeys.Add(entry);
+            if (File.Exists(entry.ProgramPath) && !_hotkeys.Register(entry, out var rollbackError))
+                StartupLogger.Write($"Could not restore deleted shortcut {entry.ShortcutText} after a save failure", new InvalidOperationException(rollbackError ?? "Unknown registration error."));
+        }
         HotkeyList.ItemsSource = null;
         HotkeyList.ItemsSource = _settings.Hotkeys;
         RefreshState();
@@ -211,8 +279,9 @@ public partial class MainWindow : Window
 
     private void Settings_Click(object sender, RoutedEventArgs e)
     {
-        var settings = new SettingsDialog(_settings, SaveSettings, () => _settings.Hotkeys, ReplaceHotkeysFromProfile) { Owner = this };
+        var settings = new SettingsDialog(_settings, SaveSettings, () => _settings.Hotkeys, ReplaceHotkeysFromProfile, TriggerManagedSyncAsync, NotifyManagedSettingsChanged, ApplyAdState) { Owner = this };
         settings.ShowDialog();
+        ApplyAdState();
     }
 
     private string? ReplaceHotkeysFromProfile(List<HotkeyEntry> imported)
@@ -227,6 +296,7 @@ public partial class MainWindow : Window
 
             _hotkeys.UnregisterAll();
             RestoreHotkeys(previous);
+            RefreshState();
             return $"The profile could not be activated. {entry.ShortcutText}: {error} Your current hotkeys were kept.";
         }
 
@@ -240,6 +310,7 @@ public partial class MainWindow : Window
             _settings.Hotkeys = previous;
             _hotkeys.UnregisterAll();
             RestoreHotkeys(previous);
+            RefreshState();
             return $"The profile could not be saved: {ex.Message} Your current hotkeys were kept.";
         }
 
@@ -252,7 +323,11 @@ public partial class MainWindow : Window
     private void RestoreHotkeys(IEnumerable<HotkeyEntry> entries)
     {
         foreach (var entry in entries)
-            if (File.Exists(entry.ProgramPath)) _hotkeys.Register(entry, out _);
+        {
+            if (!File.Exists(entry.ProgramPath)) continue;
+            if (!_hotkeys.Register(entry, out var error))
+                StartupLogger.Write($"Could not restore shortcut {entry.ShortcutText}", new InvalidOperationException(error ?? "Unknown registration error."));
+        }
     }
 
     private void TitleBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
@@ -263,6 +338,174 @@ public partial class MainWindow : Window
     private void Minimize_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
 
     private void Close_Click(object sender, RoutedEventArgs e) => Close();
+
+    private void ApplyAdState()
+    {
+        var visible = !_settings.IsAdFree && _adConfig.IsEnabled;
+        var visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+        TopAdBanner.Visibility = visibility;
+        BottomAdBanner.Visibility = visibility;
+        if (visible) ApplyAdConfig(_adConfig);
+    }
+
+    private async Task VerifyLicenseInBackgroundAsync()
+    {
+        try
+        {
+            var stillActive = await _licenseService.VerifyOnStartupAsync(_settings, SaveSettings, _lifetime.Token);
+            if (!stillActive)
+            {
+                await Dispatcher.InvokeAsync(() =>
+                {
+                    ApplyAdState();
+                });
+            }
+        }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            StartupLogger.Write("License verify on startup failed", ex);
+        }
+    }
+
+    private async Task LoadAdAsync()
+    {
+        try
+        {
+            var config = await AdService.LoadAsync(_lifetime.Token);
+            await Dispatcher.InvokeAsync(() =>
+            {
+                _adConfig = config;
+                ApplyAdState();
+            });
+        }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            StartupLogger.Write("Could not load ad banner config", ex);
+        }
+    }
+
+    private void ApplyAdConfig(AdConfig config)
+    {
+        ApplyBanner(TopAdImage, TopAdFallback, config.TopBannerImageUrl);
+        ApplyBanner(BottomAdImage, BottomAdFallback, config.BottomBannerImageUrl);
+    }
+
+    private void ApplyBanner(System.Windows.Controls.Image imageControl, UIElement fallback, string imageUrl)
+    {
+        if (!string.IsNullOrWhiteSpace(imageUrl) && Uri.TryCreate(imageUrl, UriKind.Absolute, out var uri))
+        {
+            try
+            {
+                var image = new BitmapImage();
+                image.BeginInit();
+                image.UriSource = uri;
+                image.CacheOption = BitmapCacheOption.OnDemand;
+                image.EndInit();
+
+                if (image.IsDownloading)
+                {
+                    image.DownloadCompleted += (_, _) => ShowBannerImage(imageControl, fallback, image);
+                    image.DownloadFailed += (_, ex) =>
+                    {
+                        StartupLogger.Write("Could not download ad banner image, using local fallback", ex.ErrorException);
+                        ShowBannerFallback(imageControl, fallback);
+                    };
+                    // Show local fallback while downloading; image will replace it on success.
+                    ShowBannerFallback(imageControl, fallback);
+                    imageControl.Source = image;
+                    return;
+                }
+
+                ShowBannerImage(imageControl, fallback, image);
+                return;
+            }
+            catch (Exception ex)
+            {
+                StartupLogger.Write("Could not load ad banner image, using local fallback", ex);
+            }
+        }
+
+        ShowBannerFallback(imageControl, fallback);
+    }
+
+    private static void ShowBannerImage(System.Windows.Controls.Image imageControl, UIElement fallback, BitmapImage image)
+    {
+        imageControl.Source = image;
+        imageControl.Visibility = Visibility.Visible;
+        fallback.Visibility = Visibility.Collapsed;
+    }
+
+    private static void ShowBannerFallback(System.Windows.Controls.Image imageControl, UIElement fallback)
+    {
+        imageControl.Source = null;
+        imageControl.Visibility = Visibility.Collapsed;
+        fallback.Visibility = Visibility.Visible;
+    }
+
+    private static bool IsBannerShowingImage(System.Windows.Controls.Image imageControl, UIElement fallback)
+        => fallback.Visibility != Visibility.Visible && imageControl.Source is not null;
+
+    private void AdBanner_Click(object sender, MouseButtonEventArgs e)
+    {
+        var isTop = ReferenceEquals(sender, TopAdBanner);
+        AdService.TrackBannerClick(isTop, _settings.IsAdFree);
+        var showingRemoteImage = isTop
+            ? IsBannerShowingImage(TopAdImage, TopAdFallback)
+            : IsBannerShowingImage(BottomAdImage, BottomAdFallback);
+
+        if (!showingRemoteImage)
+        {
+            // Local fallback banners: top opens license dialog, bottom opens support link.
+            if (isTop) OpenLicenseDialog();
+            else OpenSupportLink();
+            return;
+        }
+
+        var url = isTop ? _adConfig.TopBannerTargetUrl : _adConfig.BottomBannerTargetUrl;
+        if (string.IsNullOrWhiteSpace(url))
+            url = isTop ? AdService.Default.TopBannerTargetUrl : AdService.Default.BottomBannerTargetUrl;
+        OpenUrl(url);
+    }
+
+    private void OpenLicenseDialog()
+    {
+        var dialog = new LicenseDialog(_settings, SaveSettings, ApplyAdState) { Owner = this };
+        dialog.ShowDialog();
+        ApplyAdState();
+    }
+
+    private void OpenSupportLink()
+    {
+        var dialog = new ComingSoonDialog { Owner = IsVisible ? this : null };
+        dialog.ShowDialog();
+    }
+
+    private void OpenUrl(string url)
+    {
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            StartupLogger.Write("Could not open link", ex);
+        }
+    }
+
+    private void Support_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(SupportUrl) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            StartupLogger.Write("Could not open support link", ex);
+            MessageBox.Show(this, $"Konnte den Support-Link nicht oeffnen.\n\n{ex.Message}", "SJ Hotkeys", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
 
     private async Task CheckForUpdatesInBackgroundAsync()
     {
@@ -305,15 +548,101 @@ public partial class MainWindow : Window
         }
     }
 
+    private void ConfigureManagedSyncTimer()
+    {
+        _managedSyncTimer.Stop();
+        _managedSyncTimer.Tick -= ManagedSyncTimer_Tick;
+        if (!IsManagedMode) return;
+        _managedSyncTimer.Interval = TimeSpan.FromMinutes(Math.Clamp(_settings.ManagedSyncIntervalMinutes, 1, 1440));
+        _managedSyncTimer.Tick += ManagedSyncTimer_Tick;
+        _managedSyncTimer.Start();
+    }
+
+    private async void ManagedSyncTimer_Tick(object? sender, EventArgs e)
+    {
+        await TriggerManagedSyncAsync(userInitiated: false);
+    }
+
+    public void NotifyManagedSettingsChanged()
+    {
+        ConfigureManagedSyncTimer();
+        RefreshState();
+    }
+
+    public async Task TriggerManagedSyncAsync(bool userInitiated)
+    {
+        if (_managedSyncBusy) return;
+        if (!IsManagedMode)
+        {
+            if (userInitiated)
+                MessageBox.Show(this, "Managed sync is disabled. Enable it in Settings and set a profile source first.", "Managed sync", MessageBoxButton.OK, MessageBoxImage.Information);
+            RefreshState();
+            return;
+        }
+
+        _managedSyncBusy = true;
+        if (userInitiated) StatusText.Text = "Syncing managed profile...";
+        try
+        {
+            var result = await _managedSync.SyncAsync(_settings, _managedProfileFingerprint, _lifetime.Token);
+            if (result.Success)
+            {
+                _managedProfileFingerprint = result.Fingerprint ?? _managedProfileFingerprint;
+                if (result.Applied && result.Hotkeys is not null)
+                {
+                    var applyError = ReplaceHotkeysFromProfile(result.Hotkeys);
+                    if (applyError is not null)
+                    {
+                        _settings.LastManagedSyncStatus = "Sync failed: " + applyError;
+                        _settings.LastManagedSyncUtc = DateTimeOffset.UtcNow;
+                        TrySaveSettings("Could not save managed sync status");
+                        if (userInitiated) MessageBox.Show(this, applyError, "Managed sync", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        RefreshState();
+                        return;
+                    }
+                }
+
+                var missing = _settings.Hotkeys.Count(h => !File.Exists(h.ProgramPath));
+                _settings.LastManagedSyncStatus = missing > 0
+                    ? $"{result.Message} ({missing} missing program path(s) on this PC.)"
+                    : result.Message;
+                _settings.LastManagedSyncUtc = DateTimeOffset.UtcNow;
+                TrySaveSettings("Could not save managed sync status");
+                if (userInitiated) MessageBox.Show(this, _settings.LastManagedSyncStatus, "Managed sync", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            else
+            {
+                _settings.LastManagedSyncStatus = result.Message;
+                _settings.LastManagedSyncUtc = DateTimeOffset.UtcNow;
+                TrySaveSettings("Could not save managed sync status");
+                if (userInitiated) MessageBox.Show(this, result.Message, "Managed sync", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            StartupLogger.Write("Managed profile sync failed", ex);
+            _settings.LastManagedSyncStatus = "Sync failed: " + ex.Message;
+            _settings.LastManagedSyncUtc = DateTimeOffset.UtcNow;
+            TrySaveSettings("Could not save managed sync status");
+            if (userInitiated) MessageBox.Show(this, ex.Message, "Managed sync", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        finally
+        {
+            _managedSyncBusy = false;
+            RefreshState();
+        }
+    }
+
     private void RefreshState()
     {
         EmptyState.Visibility = _settings.Hotkeys.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         var active = _hotkeys.ActiveCount;
-        StatusText.Text = active == _settings.Hotkeys.Count
-            ? active == 1 ? "1 shortcut active" : $"{active} shortcuts active"
-            : $"{active} active · {_settings.Hotkeys.Count - active} need attention";
+        var baseStatus = active == _settings.Hotkeys.Count
+            ? (active == 1 ? "1 shortcut active" : $"{active} shortcuts active")
+            : $"{active} active - {_settings.Hotkeys.Count - active} need attention";
+        StatusText.Text = IsManagedMode ? baseStatus + " | managed" : baseStatus;
     }
-
     private void RefreshState(int activeCount)
     {
         EmptyState.Visibility = _settings.Hotkeys.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -323,6 +652,21 @@ public partial class MainWindow : Window
     }
 
     private void SaveSettings() => _store.Save(_settings);
+
+    private bool TrySaveSettings(string context)
+    {
+        try
+        {
+            SaveSettings();
+            return true;
+        }
+        catch (Exception ex)
+        {
+            StartupLogger.Write(context, ex);
+            MessageBox.Show(this, $"Your changes could not be saved.\n\n{ex.Message}", "Could not save settings", MessageBoxButton.OK, MessageBoxImage.Error);
+            return false;
+        }
+    }
 
     private void MainWindow_StateChanged(object? sender, EventArgs e)
     {

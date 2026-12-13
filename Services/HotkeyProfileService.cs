@@ -8,11 +8,16 @@ public static class HotkeyProfileService
 {
     private const int CurrentFormatVersion = 1;
     private const int MaxHotkeys = 500;
-    private const long MaxProfileBytes = 1_048_576;
+    public const long MaxProfileBytes = 1_048_576;
     private const uint AllowedModifiers = 0x0F;
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
 
     public static void Export(string path, IEnumerable<HotkeyEntry> hotkeys)
+    {
+        File.WriteAllText(path, Serialize(hotkeys));
+    }
+
+    public static string Serialize(IEnumerable<HotkeyEntry> hotkeys)
     {
         var profile = new HotkeyProfile
         {
@@ -24,7 +29,7 @@ public static class HotkeyProfileService
                 VirtualKey = entry.VirtualKey
             }).ToList()
         };
-        File.WriteAllText(path, JsonSerializer.Serialize(profile, JsonOptions));
+        return JsonSerializer.Serialize(profile, JsonOptions);
     }
 
     public static List<HotkeyEntry> Import(string path)
@@ -32,8 +37,17 @@ public static class HotkeyProfileService
         var file = new FileInfo(path);
         if (!file.Exists) throw new FileNotFoundException("The selected profile could not be found.", path);
         if (file.Length > MaxProfileBytes) throw new InvalidDataException("The profile file is too large.");
+        return ImportFromJson(File.ReadAllText(path));
+    }
 
-        var profile = JsonSerializer.Deserialize<HotkeyProfile>(File.ReadAllText(path))
+    public static List<HotkeyEntry> ImportFromJson(string json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+            throw new InvalidDataException("The profile is empty or invalid.");
+        if (System.Text.Encoding.UTF8.GetByteCount(json) > MaxProfileBytes)
+            throw new InvalidDataException("The profile is too large.");
+
+        var profile = JsonSerializer.Deserialize<HotkeyProfile>(json)
             ?? throw new InvalidDataException("The profile file is empty or invalid.");
         if (profile.FormatVersion != CurrentFormatVersion)
             throw new InvalidDataException($"This profile format version is not supported (version {profile.FormatVersion}).");

@@ -80,16 +80,32 @@ public sealed class UpdateService
     public static void StartInstaller(string downloadedPath)
     {
         var appPath = Environment.ProcessPath ?? throw new InvalidOperationException("The application path is unavailable.");
-        var helper = new ProcessStartInfo(appPath) { UseShellExecute = true };
+        var helperPath = Path.Combine(Path.GetDirectoryName(downloadedPath)!, "SJ Hotkeys.UpdateHelper.exe");
+        File.Copy(appPath, helperPath, overwrite: true);
+
+        var helper = new ProcessStartInfo(helperPath) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(appPath) ?? "" };
         helper.ArgumentList.Add("--apply-update");
         helper.ArgumentList.Add(appPath);
         helper.ArgumentList.Add(downloadedPath);
         helper.ArgumentList.Add(Environment.ProcessId.ToString());
         _ = Process.Start(helper) ?? throw new InvalidOperationException("The update helper process could not be started.");
-        if (System.Windows.Application.Current.MainWindow is MainWindow mainWindow)
-            mainWindow.PrepareForShutdown();
-        else
-            System.Windows.Application.Current.Shutdown();
+
+        // Release tray icon / hotkeys / resources immediately so files are not locked.
+        try
+        {
+            if (System.Windows.Application.Current.MainWindow is MainWindow mainWindow)
+                mainWindow.PrepareForShutdown();
+        }
+        catch { }
+
+        try { System.Windows.Application.Current.Shutdown(); } catch { }
+
+        // Hard fallback: ensure the process actually exits even if a lingering UI/thread keeps it alive.
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(1500);
+            try { Environment.Exit(0); } catch { }
+        });
     }
 
     private static HttpClient CreateClient()

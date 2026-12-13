@@ -55,40 +55,70 @@ public partial class App : System.Windows.Application
 
     private void ApplyUpdateAndExit(string targetPath, string downloadedPath, string processIdText)
     {
+        string? backupPath = null;
         try
         {
-            var runningPath = Path.GetFullPath(Environment.ProcessPath ?? throw new InvalidOperationException("The application path is unavailable."));
             var requestedTarget = Path.GetFullPath(targetPath);
-            if (!string.Equals(runningPath, requestedTarget, StringComparison.OrdinalIgnoreCase))
-                throw new InvalidOperationException("The update target does not match the running application.");
+            if (!requestedTarget.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("The update target is invalid.");
+            if (!File.Exists(requestedTarget))
+                throw new FileNotFoundException("The application to update could not be found.", requestedTarget);
+
             var updateDirectory = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "SJ Hotkeys", "updates")) + Path.DirectorySeparatorChar;
             var requestedDownload = Path.GetFullPath(downloadedPath);
             if (!requestedDownload.StartsWith(updateDirectory, StringComparison.OrdinalIgnoreCase) || !requestedDownload.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("The downloaded update is outside the expected update folder.");
+            if (!File.Exists(requestedDownload))
+                throw new FileNotFoundException("The downloaded update could not be found.", requestedDownload);
             if (!int.TryParse(processIdText, out var processId)) throw new ArgumentException("Invalid update process id.");
-            using (var oldProcess = Process.GetProcessById(processId))
+
+            // Wait for the main app to exit (it should release tray/hotkeys and shut down immediately).
+            try
             {
-                if (!oldProcess.WaitForExit(30_000)) throw new TimeoutException("SJ Hotkeys did not close in time to install the update.");
+                using var oldProcess = Process.GetProcessById(processId);
+                if (!oldProcess.HasExited)
+                {
+                    if (!oldProcess.WaitForExit(60_000))
+                        throw new TimeoutException("SJ Hotkeys did not close in time to install the update.");
+                }
             }
+            catch (ArgumentException)
+            {
+                // Process already exited.
+            }
+
+            backupPath = requestedTarget + ".old";
             var replaced = false;
-            for (var attempt = 0; attempt < 30; attempt++)
+            for (var attempt = 0; attempt < 60; attempt++) // ~15s retry loop for locked files
             {
                 try
                 {
-                    File.Copy(requestedDownload, runningPath, overwrite: true);
+                    try { if (File.Exists(backupPath)) File.Delete(backupPath); } catch { }
+                    File.Move(requestedTarget, backupPath, overwrite: true);
+                    File.Copy(requestedDownload, requestedTarget, overwrite: true);
                     replaced = true;
                     break;
                 }
                 catch (IOException) { Thread.Sleep(250); }
+                catch (UnauthorizedAccessException) { Thread.Sleep(250); }
             }
             if (!replaced) throw new IOException("The application file could not be replaced after it closed.");
-            Process.Start(new ProcessStartInfo(runningPath) { UseShellExecute = true });
+
+            Process.Start(new ProcessStartInfo(requestedTarget) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(requestedTarget) ?? "" });
             try { File.Delete(requestedDownload); } catch { }
+            try { File.Delete(backupPath); } catch { }
             Shutdown();
         }
         catch (Exception ex)
         {
             StartupLogger.Write("Update installation failed", ex);
+            try
+            {
+                var requestedTarget = Path.GetFullPath(targetPath);
+                if (backupPath is not null && File.Exists(backupPath) && !File.Exists(requestedTarget))
+                    File.Move(backupPath, requestedTarget);
+            }
+            catch { }
             MessageBox.Show($"The update could not be installed. Please close SJ Hotkeys and try again.\n\n{ex.Message}", "SJ Hotkeys update", MessageBoxButton.OK, MessageBoxImage.Error);
             Shutdown(-1);
         }

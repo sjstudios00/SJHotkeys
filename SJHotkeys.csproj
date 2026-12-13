@@ -10,7 +10,9 @@
     <ApplicationIcon>Assets\sj-hotkeys.ico</ApplicationIcon>
     <AssemblyName>SJ Hotkeys</AssemblyName>
     <RootNamespace>SJHotkeys</RootNamespace>
-    <Version>1.2.0</Version>
+    <Version>1.3.0</Version>
+    <AssemblyVersion>1.3.0.0</AssemblyVersion>
+    <FileVersion>1.3.0.0</FileVersion>
     <Authors>SJ Studios</Authors>
     <Company>SJ Studios</Company>
     <Product>SJ Hotkeys</Product>
@@ -31,3 +33,4 @@
     <Resource Include="Assets\sj-hotkeys-icon.png" />
   </ItemGroup>
 </Project>
+
