@@ -14,11 +14,11 @@
           <Image Source="pack://application:,,,/Assets/sj-studios-logo-cropped.png" Width="22" Height="22" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/>
         </Border>
         <StackPanel>
-          <TextBlock Text="Support / Buy Me a Coffee" FontSize="20" FontWeight="Bold"/>
-          <TextBlock Text="Coming Soon!" Foreground="{StaticResource Accent}" FontSize="13" FontWeight="SemiBold" Margin="0,4,0,0"/>
+          <TextBlock x:Name="TitleText" Text="Support / Buy Me a Coffee" FontSize="20" FontWeight="Bold"/>
+          <TextBlock x:Name="SubtitleText" Text="Coming Soon!" Foreground="{StaticResource Accent}" FontSize="13" FontWeight="SemiBold" Margin="0,4,0,0"/>
         </StackPanel>
       </StackPanel>
-      <TextBlock Grid.Row="1" Text="This feature will be available soon." Foreground="#C2C5CA" Margin="0,18,0,0" TextWrapping="Wrap"/>
+      <TextBlock x:Name="MessageText" Grid.Row="1" Text="This feature will be available soon." Foreground="#C2C5CA" Margin="0,18,0,0" TextWrapping="Wrap"/>
       <Button Grid.Row="2" Content="OK" Style="{StaticResource AccentButton}" HorizontalAlignment="Right" Margin="0,22,0,0" MinWidth="90" IsDefault="True" IsCancel="True"/>
     </Grid>
   </Border>

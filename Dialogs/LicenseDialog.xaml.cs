@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Windows;
 using System.Windows.Input;
 using SJHotkeys.Models;
@@ -12,9 +11,6 @@ public partial class LicenseDialog : Window
     {
         if (e.ButtonState == MouseButtonState.Pressed) DragMove();
     }
-
-    // Replace with the real checkout URL.
-    private const string CheckoutUrl = "https://sjstudios00.gumroad.com/l/sjhotkeys";
 
     private readonly AppSettings _settings;
     private readonly Action _save;
@@ -63,17 +59,15 @@ public partial class LicenseDialog : Window
 
     private void Buy_Click(object sender, RoutedEventArgs e)
     {
-        try
+        ErrorText.Visibility = Visibility.Collapsed;
+        var dialog = new ComingSoonDialog(
+            title: "Buy License",
+            message: "Online purchase is coming soon! If you already have a license key, you can enter it below.",
+            subtitle: "Coming Soon!")
         {
-            Process.Start(new ProcessStartInfo(CheckoutUrl) { UseShellExecute = true });
-            StatusText.Text = "Checkout opened in your browser.";
-            ErrorText.Visibility = Visibility.Collapsed;
-        }
-        catch (Exception ex)
-        {
-            ErrorText.Text = $"Could not open the browser: {ex.Message}";
-            ErrorText.Visibility = Visibility.Visible;
-        }
+            Owner = this
+        };
+        dialog.ShowDialog();
     }
 
     private async void Activate_Click(object sender, RoutedEventArgs e)

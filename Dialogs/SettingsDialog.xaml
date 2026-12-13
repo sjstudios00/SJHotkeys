@@ -7,6 +7,11 @@
         Foreground="{StaticResource Text}" FontFamily="Segoe UI Variable Text, Segoe UI"
         ShowInTaskbar="False" UseLayoutRounding="True" SnapsToDevicePixels="True" MouseLeftButtonDown="Window_MouseLeftButtonDown">
   <Window.Resources>
+    <!-- Remove dotted focus rectangles globally in this dialog -->
+    <Style TargetType="{x:Type Button}" BasedOn="{StaticResource {x:Type Button}}">
+      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+    </Style>
+
     <!-- Dark thin scrollbar -->
     <Style x:Key="ScrollBarThumb" TargetType="{x:Type Thumb}">
       <Setter Property="OverridesDefaultStyle" Value="True"/>
@@ -74,6 +79,170 @@
       </Style.Triggers>
     </Style>
 
+    <!-- Modern toggle switch (replaces default checkbox) -->
+    <Style TargetType="{x:Type CheckBox}">
+      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="Foreground" Value="{StaticResource Text}"/>
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="{x:Type CheckBox}">
+            <Grid Background="Transparent" MinHeight="{TemplateBinding MinHeight}">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+              </Grid.ColumnDefinitions>
+              <Grid Width="40" Height="22" VerticalAlignment="Center">
+                <Border x:Name="Track" Background="#2A2E35" BorderBrush="#3A3F48" BorderThickness="1" CornerRadius="11"/>
+                <Border x:Name="Thumb" Width="16" Height="16" HorizontalAlignment="Left" Margin="3,0,0,0" CornerRadius="8" Background="#D5D8DE">
+                  <Border.Effect>
+                    <DropShadowEffect BlurRadius="4" ShadowDepth="1" Opacity="0.25" Color="#000000"/>
+                  </Border.Effect>
+                </Border>
+              </Grid>
+              <ContentPresenter Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center" RecognizesAccessKey="True"/>
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="Track" Property="Background" Value="#D4FF59"/>
+                <Setter TargetName="Track" Property="BorderBrush" Value="#D4FF59"/>
+                <Setter TargetName="Thumb" Property="HorizontalAlignment" Value="Right"/>
+                <Setter TargetName="Thumb" Property="Margin" Value="0,0,3,0"/>
+                <Setter TargetName="Thumb" Property="Background" Value="#1A1D14"/>
+              </Trigger>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Track" Property="BorderBrush" Value="#6A7080"/>
+              </Trigger>
+              <MultiTrigger>
+                <MultiTrigger.Conditions>
+                  <Condition Property="IsMouseOver" Value="True"/>
+                  <Condition Property="IsChecked" Value="True"/>
+                </MultiTrigger.Conditions>
+                <Setter TargetName="Track" Property="Background" Value="#DFFF72"/>
+                <Setter TargetName="Track" Property="BorderBrush" Value="#DFFF72"/>
+              </MultiTrigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Opacity" Value="0.45"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <!-- Dark ComboBox -->
+    <Style TargetType="{x:Type ComboBoxItem}">
+      <Setter Property="Foreground" Value="{StaticResource Text}"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Padding" Value="10,8"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="{x:Type ComboBoxItem}">
+            <Border x:Name="Bd" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}" CornerRadius="6" Margin="2">
+              <ContentPresenter/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsHighlighted" Value="True">
+                <Setter TargetName="Bd" Property="Background" Value="#2A2E35"/>
+              </Trigger>
+              <Trigger Property="IsSelected" Value="True">
+                <Setter TargetName="Bd" Property="Background" Value="#30353D"/>
+                <Setter Property="Foreground" Value="#D4FF59"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <ControlTemplate x:Key="DarkComboBoxToggle" TargetType="{x:Type ToggleButton}">
+      <Border x:Name="Border" Background="#1A1D22" BorderBrush="#3A3F48" BorderThickness="1" CornerRadius="10">
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="28"/>
+          </Grid.ColumnDefinitions>
+          <Border Grid.Column="1" Background="Transparent" CornerRadius="0,10,10,0">
+            <Path x:Name="Arrow" Data="M 0 0 L 4 4 L 8 0" Stroke="#A7ABB2" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+          </Border>
+        </Grid>
+      </Border>
+      <ControlTemplate.Triggers>
+        <Trigger Property="IsMouseOver" Value="True">
+          <Setter TargetName="Border" Property="BorderBrush" Value="#5A606B"/>
+          <Setter TargetName="Border" Property="Background" Value="#1F2329"/>
+        </Trigger>
+        <Trigger Property="IsChecked" Value="True">
+          <Setter TargetName="Border" Property="BorderBrush" Value="#6A7080"/>
+        </Trigger>
+        <Trigger Property="IsEnabled" Value="False">
+          <Setter Property="Opacity" Value="0.45"/>
+        </Trigger>
+      </ControlTemplate.Triggers>
+    </ControlTemplate>
+
+    <Style TargetType="{x:Type ComboBox}">
+      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="Foreground" Value="{StaticResource Text}"/>
+      <Setter Property="Background" Value="#1A1D22"/>
+      <Setter Property="BorderBrush" Value="#3A3F48"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="Padding" Value="12,8"/>
+      <Setter Property="MinHeight" Value="38"/>
+      <Setter Property="SnapsToDevicePixels" Value="True"/>
+      <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled"/>
+      <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Auto"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="{x:Type ComboBox}">
+            <Grid>
+              <ToggleButton x:Name="ToggleButton"
+                            Template="{StaticResource DarkComboBoxToggle}"
+                            FocusVisualStyle="{x:Null}"
+                            IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"
+                            ClickMode="Press"/>
+              <ContentPresenter x:Name="ContentSite"
+                                IsHitTestVisible="False"
+                                Content="{TemplateBinding SelectionBoxItem}"
+                                ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                                ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}"
+                                Margin="12,0,30,0"
+                                VerticalAlignment="Center"
+                                HorizontalAlignment="Left"/>
+              <Popup x:Name="Popup"
+                     Placement="Bottom"
+                     IsOpen="{TemplateBinding IsDropDownOpen}"
+                     AllowsTransparency="True"
+                     Focusable="False"
+                     PopupAnimation="Fade">
+                <Grid x:Name="DropDown" SnapsToDevicePixels="True" MinWidth="{TemplateBinding ActualWidth}" MaxHeight="{TemplateBinding MaxDropDownHeight}">
+                  <Border x:Name="DropDownBorder" Background="#171A1F" BorderBrush="#3A3F48" BorderThickness="1" CornerRadius="10" Margin="0,4,0,0" Padding="4">
+                    <Border.Effect>
+                      <DropShadowEffect BlurRadius="14" ShadowDepth="2" Opacity="0.35" Color="#000000"/>
+                    </Border.Effect>
+                    <ScrollViewer Margin="0" SnapsToDevicePixels="True">
+                      <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Contained"/>
+                    </ScrollViewer>
+                  </Border>
+                </Grid>
+              </Popup>
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="HasItems" Value="False">
+                <Setter TargetName="DropDownBorder" Property="MinHeight" Value="42"/>
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Opacity" Value="0.45"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
     <Style x:Key="Card" TargetType="Border">
       <Setter Property="Background" Value="{StaticResource Panel}"/>
       <Setter Property="CornerRadius" Value="14"/>
@@ -105,6 +274,7 @@
       <Setter Property="Margin" Value="0,10,0,10"/>
     </Style>
     <Style x:Key="DangerButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
       <Setter Property="Background" Value="#3A1E22"/>
       <Setter Property="Foreground" Value="#FF9A9A"/>
       <Setter Property="BorderThickness" Value="1"/>
@@ -143,7 +313,7 @@
           <TextBlock Text="Settings" FontSize="26" FontWeight="Bold"/>
           <TextBlock Text="Customize SJ Hotkeys and manage your license." Foreground="{StaticResource Muted}" Margin="0,5,0,0"/>
         </StackPanel>
-        <Button Grid.Column="1" Style="{StaticResource IconButton}" Click="Close_Click" ToolTip="Close" VerticalAlignment="Top" HorizontalAlignment="Right">
+        <Button Grid.Column="1" Style="{StaticResource IconButton}" FocusVisualStyle="{x:Null}" Click="Close_Click" ToolTip="Close" VerticalAlignment="Top" HorizontalAlignment="Right">
           <Path Data="{StaticResource IconWindowClose}" Stroke="{Binding RelativeSource={RelativeSource AncestorType=Button}, Path=Foreground}" StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Width="12" Height="12" Stretch="Uniform"/>
         </Button>
       </Grid>
@@ -162,7 +332,7 @@
               <CheckBox x:Name="LaunchMinimizedBox" Content="Launch Minimized" MinHeight="40" Checked="Setting_Changed" Unchecked="Setting_Changed"/>
               <Border Style="{StaticResource Divider}" Margin="0,8,0,12"/>
               <StackPanel Orientation="Horizontal">
-                <Button Click="CheckForUpdates_Click" AutomationProperties.Name="Check for updates">Check for updates</Button>
+                <Button Click="CheckForUpdates_Click" FocusVisualStyle="{x:Null}" AutomationProperties.Name="Check for updates">Check for updates</Button>
                 <TextBlock x:Name="UpdateStatusText" Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="12,0,0,0" VerticalAlignment="Center" Visibility="Collapsed"/>
               </StackPanel>
             </StackPanel>
@@ -178,8 +348,8 @@
                 <TextBlock x:Name="LicenseStatusText" Text="Ads are enabled. Activate a license to remove them." Style="{StaticResource CardHint}"/>
               </StackPanel>
               <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                <Button x:Name="RemoveAdsButton" Style="{StaticResource AccentButton}" Click="RemoveAds_Click" MinWidth="170">Remove Ads (€4.49)</Button>
-                <Button x:Name="DeactivateLicenseButton" Style="{StaticResource DangerButton}" Click="DeactivateLicense_Click" Margin="0,8,0,0" MinWidth="170" Visibility="Collapsed">Deactivate License on this PC</Button>
+                <Button x:Name="RemoveAdsButton" Style="{StaticResource AccentButton}" FocusVisualStyle="{x:Null}" Click="RemoveAds_Click" MinWidth="170">Remove Ads (?4.49)</Button>
+                <Button x:Name="DeactivateLicenseButton" Style="{StaticResource DangerButton}" FocusVisualStyle="{x:Null}" Click="DeactivateLicense_Click" Margin="0,8,0,0" MinWidth="170" Visibility="Collapsed">Deactivate License on this PC</Button>
               </StackPanel>
             </Grid>
           </Border>
@@ -191,8 +361,8 @@
               <TextBlock Text="Export or import your hotkeys" Style="{StaticResource CardTitle}"/>
               <TextBlock Text="Save your setup as a file or restore it on another PC." Style="{StaticResource CardHint}" Margin="0,0,0,12"/>
               <StackPanel Orientation="Horizontal">
-                <Button x:Name="ExportProfileButton" Content="Export profile" Click="ExportProfile_Click"/>
-                <Button x:Name="ImportProfileButton" Content="Import profile" Margin="10,0,0,0" Click="ImportProfile_Click"/>
+                <Button x:Name="ExportProfileButton" Content="Export profile" FocusVisualStyle="{x:Null}" Click="ExportProfile_Click"/>
+                <Button x:Name="ImportProfileButton" Content="Import profile" FocusVisualStyle="{x:Null}" Margin="10,0,0,0" Click="ImportProfile_Click"/>
               </StackPanel>
             </StackPanel>
           </Border>
@@ -201,19 +371,25 @@
           <TextBlock Text="MANAGED PROFILE (OPTIONAL)" Style="{StaticResource SectionLabel}"/>
           <Border Style="{StaticResource Card}">
             <StackPanel>
-              <CheckBox x:Name="ManagedSyncEnabledBox" Content="Use central managed profile" MinHeight="38" Checked="ManagedSetting_Changed" Unchecked="ManagedSetting_Changed"/>
-              <TextBlock Text="Source (HTTPS URL or file/UNC path). Leave empty for private/local mode." Style="{StaticResource CardHint}" Margin="2,8,0,8"/>
+              <CheckBox x:Name="ManagedSyncEnabledBox" Content="Use central managed profile" MinHeight="40" Checked="ManagedSetting_Changed" Unchecked="ManagedSetting_Changed"/>
+              <TextBlock Text="Source (HTTPS URL or file/UNC path). Leave empty for private/local mode." Style="{StaticResource CardHint}" Margin="2,8,0,10"/>
               <TextBox x:Name="ManagedSourceBox" LostFocus="ManagedSetting_Changed"/>
-              <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-                <TextBlock Text="Sync every" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                <ComboBox x:Name="ManagedIntervalBox" Width="100" SelectionChanged="ManagedInterval_SelectionChanged">
+              <Grid Margin="0,12,0,0">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="Auto"/>
+                  <ColumnDefinition Width="Auto"/>
+                  <ColumnDefinition Width="*"/>
+                  <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="Sync every" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                <ComboBox x:Name="ManagedIntervalBox" Grid.Column="1" Width="120" SelectionChanged="ManagedInterval_SelectionChanged">
                   <ComboBoxItem Content="1 min" Tag="1"/>
                   <ComboBoxItem Content="5 min" Tag="5"/>
                   <ComboBoxItem Content="15 min" Tag="15"/>
                   <ComboBoxItem Content="30 min" Tag="30"/>
                 </ComboBox>
-                <Button x:Name="SyncNowButton" Content="Sync now" Margin="10,0,0,0" Click="SyncNow_Click"/>
-              </StackPanel>
+                <Button x:Name="SyncNowButton" Grid.Column="3" Content="Sync now" FocusVisualStyle="{x:Null}" Margin="12,0,0,0" Click="SyncNow_Click"/>
+              </Grid>
               <TextBlock x:Name="ManagedStatusText" Style="{StaticResource CardHint}" Margin="2,10,0,0"/>
             </StackPanel>
           </Border>
@@ -230,7 +406,7 @@
                   <TextBlock x:Name="VersionText" Foreground="{StaticResource Muted}" FontSize="12" Margin="0,8,0,0"/>
                 </StackPanel>
                 <StackPanel Grid.Column="1" VerticalAlignment="Top">
-                  <Button Click="Support_Click" MinWidth="170">Buy Me a Coffee (Coming Soon)</Button>
+                  <Button Click="Support_Click" FocusVisualStyle="{x:Null}" MinWidth="170">Buy Me a Coffee (Coming Soon)</Button>
                 </StackPanel>
               </Grid>
             </StackPanel>
@@ -242,7 +418,7 @@
 
       <Grid Grid.Row="2" Margin="0,14,0,0">
         <TextBlock Text="Made by SJ Studios" Foreground="{StaticResource Muted}" FontSize="11" VerticalAlignment="Center"/>
-        <Button Content="Done" Style="{StaticResource AccentButton}" HorizontalAlignment="Right" MinWidth="100" IsCancel="True"/>
+        <Button Content="Done" Style="{StaticResource AccentButton}" FocusVisualStyle="{x:Null}" HorizontalAlignment="Right" MinWidth="100" IsCancel="True"/>
       </Grid>
     </Grid>
   </Border>

@@ -30,8 +30,6 @@ public partial class MainWindow : Window
     private string? _managedProfileFingerprint;
     private bool _managedSyncBusy;
     private AdConfig _adConfig = AdService.Default;
-    // Configurable support link (Buy Me a Coffee / donation page).
-    private const string SupportUrl = "https://buymeacoffee.com/deinname";
     private bool _exiting;
     private bool _resourcesDisposed;
     public bool IsClosing { get; private set; }
@@ -342,9 +340,7 @@ public partial class MainWindow : Window
     private void ApplyAdState()
     {
         var visible = !_settings.IsAdFree && _adConfig.IsEnabled;
-        var visibility = visible ? Visibility.Visible : Visibility.Collapsed;
-        TopAdBanner.Visibility = visibility;
-        BottomAdBanner.Visibility = visibility;
+        AdBanner.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
         if (visible) ApplyAdConfig(_adConfig);
     }
 
@@ -388,8 +384,11 @@ public partial class MainWindow : Window
 
     private void ApplyAdConfig(AdConfig config)
     {
-        ApplyBanner(TopAdImage, TopAdFallback, config.TopBannerImageUrl);
-        ApplyBanner(BottomAdImage, BottomAdFallback, config.BottomBannerImageUrl);
+        var text = string.IsNullOrWhiteSpace(config.BottomBannerText)
+            ? AdService.Default.BottomBannerText
+            : config.BottomBannerText.Trim();
+        AdText.Text = text;
+        ApplyBanner(AdImage, AdFallback, config.BottomBannerImageUrl);
     }
 
     private void ApplyBanner(System.Windows.Controls.Image imageControl, UIElement fallback, string imageUrl)
@@ -449,23 +448,18 @@ public partial class MainWindow : Window
 
     private void AdBanner_Click(object sender, MouseButtonEventArgs e)
     {
-        var isTop = ReferenceEquals(sender, TopAdBanner);
-        AdService.TrackBannerClick(isTop, _settings.IsAdFree);
-        var showingRemoteImage = isTop
-            ? IsBannerShowingImage(TopAdImage, TopAdFallback)
-            : IsBannerShowingImage(BottomAdImage, BottomAdFallback);
+        AdService.TrackBannerClick(isTopBanner: false, _settings.IsAdFree);
+        var showingRemoteImage = IsBannerShowingImage(AdImage, AdFallback);
 
         if (!showingRemoteImage)
         {
-            // Local fallback banners: top opens license dialog, bottom opens support link.
-            if (isTop) OpenLicenseDialog();
-            else OpenSupportLink();
+            OpenLicenseDialog();
             return;
         }
 
-        var url = isTop ? _adConfig.TopBannerTargetUrl : _adConfig.BottomBannerTargetUrl;
+        var url = _adConfig.BottomBannerTargetUrl;
         if (string.IsNullOrWhiteSpace(url))
-            url = isTop ? AdService.Default.TopBannerTargetUrl : AdService.Default.BottomBannerTargetUrl;
+            url = AdService.Default.BottomBannerTargetUrl;
         OpenUrl(url);
     }
 
@@ -474,12 +468,6 @@ public partial class MainWindow : Window
         var dialog = new LicenseDialog(_settings, SaveSettings, ApplyAdState) { Owner = this };
         dialog.ShowDialog();
         ApplyAdState();
-    }
-
-    private void OpenSupportLink()
-    {
-        var dialog = new ComingSoonDialog { Owner = IsVisible ? this : null };
-        dialog.ShowDialog();
     }
 
     private void OpenUrl(string url)
@@ -491,19 +479,6 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             StartupLogger.Write("Could not open link", ex);
-        }
-    }
-
-    private void Support_Click(object sender, RoutedEventArgs e)
-    {
-        try
-        {
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(SupportUrl) { UseShellExecute = true });
-        }
-        catch (Exception ex)
-        {
-            StartupLogger.Write("Could not open support link", ex);
-            MessageBox.Show(this, $"Konnte den Support-Link nicht oeffnen.\n\n{ex.Message}", "SJ Hotkeys", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 

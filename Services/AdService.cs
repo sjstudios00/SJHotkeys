@@ -10,7 +10,9 @@ public sealed record AdConfig(
     string TopBannerImageUrl,
     string TopBannerTargetUrl,
     string BottomBannerImageUrl,
-    string BottomBannerTargetUrl);
+    string BottomBannerTargetUrl,
+    string TopBannerText,
+    string BottomBannerText);
 
 public static class AdService
 {
@@ -24,7 +26,9 @@ public static class AdService
         TopBannerImageUrl: string.Empty,
         TopBannerTargetUrl: "https://github.com/sjstudios00/SJHotkeys",
         BottomBannerImageUrl: string.Empty,
-        BottomBannerTargetUrl: "https://buymeacoffee.com/deinname");
+        BottomBannerTargetUrl: "https://buymeacoffee.com/deinname",
+        TopBannerText: "SJ Hotkeys Pro",
+        BottomBannerText: "Free Version • Remove ads for €4.49");
 
     public static async Task<AdConfig> LoadAsync(CancellationToken cancellationToken = default)
     {
@@ -42,7 +46,9 @@ public static class AdService
                 TopBannerImageUrl: GetString(root, "TopBannerImageUrl") ?? Default.TopBannerImageUrl,
                 TopBannerTargetUrl: GetString(root, "TopBannerTargetUrl") ?? Default.TopBannerTargetUrl,
                 BottomBannerImageUrl: GetString(root, "BottomBannerImageUrl") ?? Default.BottomBannerImageUrl,
-                BottomBannerTargetUrl: GetString(root, "BottomBannerTargetUrl") ?? Default.BottomBannerTargetUrl);
+                BottomBannerTargetUrl: GetString(root, "BottomBannerTargetUrl") ?? Default.BottomBannerTargetUrl,
+                TopBannerText: GetString(root, "TopBannerText") ?? Default.TopBannerText,
+                BottomBannerText: GetString(root, "BottomBannerText") ?? Default.BottomBannerText);
         }
         catch
         {

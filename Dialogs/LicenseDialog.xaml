@@ -26,7 +26,7 @@
           <TextBlock Text="BUY LICENSE" Foreground="{StaticResource Muted}" FontWeight="Bold" FontSize="10"/>
           <TextBlock Text="One-time €4.49 — License key via email." Foreground="#C2C5CA" Margin="0,10,0,14" TextWrapping="Wrap"/>
           <Button x:Name="BuyButton" Style="{StaticResource AccentButton}" HorizontalAlignment="Left" Click="Buy_Click">
-            <TextBlock Text="Buy Now (€4.49)"/>
+            <TextBlock Text="Buy Now (€4.49) – Coming Soon"/>
           </Button>
         </StackPanel>
       </Border>
